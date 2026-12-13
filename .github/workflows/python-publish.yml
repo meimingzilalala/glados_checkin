@@ -1,43 +1,96 @@
-name: glados-checkin
+# name: glados-checkin
+
+# on:
+#   push:
+#     branches: [ master ]
+#   pull_request:
+#     branches: [ master ]
+#   schedule:
+#     - cron:  0 16 * * * 
+
+# jobs:
+#   build:
+#     runs-on: ubuntu-latest
+
+#     steps:
+#     - uses: actions/checkout@v2
+
+#     - name: Set up Python
+#       uses: actions/setup-python@v2
+#       with:
+#         python-version: '3.x'  # 选择所需的 Python 版本
+
+#     - name: Install dependencies
+#       run: |
+#         python -m pip install --upgrade pip
+#         pip install -r requirements.txt
+
+#     # - name: Install Python
+#     #   run: |
+#     #     sudo apt update && \
+#     #     sudo apt install python3
+      
+#     # - name: requirements
+#     #   run: |
+#     #     pip3 install -r requirements.txt
+        
+#     - name: Checkin
+#       run: |
+#         python3 checkin.py 
+#       env: 
+#         SERVE: ${{ secrets.SERVE }}
+#         SCKEY: ${{ secrets.SCKEY }}
+#         COOKIE: ${{ secrets.COOKIE }}
+
+
+name: GLaDOS daily check-in
 
 on:
-  push:
-    branches: [ master ]
-  pull_request:
-    branches: [ master ]
   schedule:
-    - cron:  0 16 * * * 
+    # 23 minutes past midnight in Asia/Shanghai (UTC+8).
+    - cron: "23 16 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: glados-checkin
+  cancel-in-progress: false
 
 jobs:
-  build:
+  checkin:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
-    - uses: actions/checkout@v2
+      - name: Check out repository
+        uses: actions/checkout@v4
 
-    - name: Set up Python
-      uses: actions/setup-python@v2
-      with:
-        python-version: '3.x'  # 选择所需的 Python 版本
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
 
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
 
-    # - name: Install Python
-    #   run: |
-    #     sudo apt update && \
-    #     sudo apt install python3
-      
-    # - name: requirements
-    #   run: |
-    #     pip3 install -r requirements.txt
-        
-    - name: Checkin
-      run: |
-        python3 checkin.py 
-      env: 
-        SERVE: ${{ secrets.SERVE }}
-        SCKEY: ${{ secrets.SCKEY }}
-        COOKIE: ${{ secrets.COOKIE }}
+      - name: Install Chromium and headless shell
+        run: python -m playwright install --with-deps chromium chromium-headless-shell
+
+      - name: Run GLaDOS check-in
+        env:
+          GLADOS_COOKIE: ${{ secrets.GLADOS_COOKIE }}
+          GLADOS_USER_AGENT: ${{ secrets.GLADOS_USER_AGENT }}
+          HEADLESS: "true"
+        run: python checkin.py
+
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: glados-checkin-diagnostics
+          path: artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
