@@ -30,7 +30,7 @@ def start():
         "sec-fetch-site": "same-origin",
     }
     PAYLOAD = {
-        "token": "glados.rocks",
+        "token": "glados.network",
         "nonce": "73ecef329a5e48d1493dbcd4a7bf3138",
         "proof": "e11ae9eacf6b8445e9ed72766b7ae9dc58c0c0a4d410a17fc97f85f78af1cf42",
         "tsState": "off",
@@ -43,7 +43,7 @@ def start():
     checkin = requests.post(
         url,
         headers=myHeaders,
-        data=PAYLOAD,
+        data=json.dumps(PAYLOAD),
         impersonate="chrome131",  # 与 UA 中的版本一致
     )
     print(checkin.json())
