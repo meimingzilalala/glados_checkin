@@ -14,6 +14,7 @@ def start():
     url= "https://glados.network/api/user/checkin"
     url2= "https://glados.network/api/user/status"
     referer = 'https://glados.network/console/checkin'
+    CHALLENGE_URL = "https://glados.network/api/user/checkin/challenge"
     myHeaders = {
         "cookie": cookie,
         "accept": "application/json, text/plain, */*",
@@ -29,14 +30,28 @@ def start():
         "sec-fetch-mode": "cors",
         "sec-fetch-site": "same-origin",
     }
-    PAYLOAD = {
-        "token": "glados.network",
-        "nonce": "73ecef329a5e48d1493dbcd4a7bf3138",
-        "proof": "e11ae9eacf6b8445e9ed72766b7ae9dc58c0c0a4d410a17fc97f85f78af1cf42",
-        "tsState": "off",
-    }
+    
     # checkin = requests.post(url,headers={'cookie': cookie ,'referer': referer },data={"token": "glados.one" })
     # checkin = requests.post(url,headers=myHeaders,data={"token": "glados.network" })
+
+    challenge_resp = requests.get(CHALLENGE_URL, headers=myHeaders, impersonate="chrome131")
+    challenge_data = challenge_resp.json()
+    nonce = challenge_data.get("nonce")
+    if not nonce:
+        print("无法获取 nonce，challenge 失败:", challenge_data)
+        return
+    # 2. 等待约 2.7 秒（模拟人类操作）
+    time.sleep(2.7)
+    # 3. 计算 proof
+    salt = ".glados-observe-v1"
+    proof = hashlib.sha256((nonce + salt).encode()).hexdigest()
+
+    PAYLOAD = {
+        "token": "glados.network",
+        "nonce": nonce,
+        "proof": proof,
+        "tsState": "off",
+    }
     # 使用 impersonate 参数指定要模拟的浏览器
     session = requests.Session()
     # 模拟 Chrome 的 TLS 指纹
@@ -66,43 +81,4 @@ def main_handler(event, context):
 if __name__ == '__main__':
     start()
 
-
-
-# HEADERS = {
-#     "accept": "application/json, text/plain, */*",
-#     "accept-language": "zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6",
-#     "content-type": "application/json;charset=UTF-8",
-#     "dnt": "1",
-#     "origin": "https://glados.rocks",
-#     "priority": "u=1, i",
-#     "sec-ch-ua": '"Microsoft Edge";v="159", "Not/A)Brand";v="8", "Chromium";v="159"',
-#     "sec-ch-ua-mobile": "?0",
-#     "sec-ch-ua-platform": '"Windows"',
-#     "sec-fetch-dest": "empty",
-#     "sec-fetch-mode": "cors",
-#     "sec-fetch-site": "same-origin",
-#     "user-agent": (
-#         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-#         "AppleWebKit/537.36 (KHTML, like Gecko) "
-#         "Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
-#     ),
-#     "cookie": COOKIE,
-# # }
-
-# PAYLOAD = {
-#     "token": "glados.rocks",
-#     "nonce": "73ecef329a5e48d1493dbcd4a7bf3138",
-#     "proof": "e11ae9eacf6b8445e9ed72766b7ae9dc58c0c0a4d410a17fc97f85f78af1cf42",
-#     "tsState": "off",
-# }
-
-
-# def checkin():
-#     resp = requests.post(
-#         URL,
-#         headers=HEADERS,
-#         data=json.dumps(PAYLOAD),          # 保持 JSON 字符串形式，等价 --data-raw
-#         impersonate="chrome131",           # 模拟浏览器 TLS 指纹；也可用 "chrome" / "edge101"
-#         timeout=30,
-#     )
 
