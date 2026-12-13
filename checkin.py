@@ -122,7 +122,7 @@ def parse_cookie_header(cookie_header: str) -> list[dict[str, Any]]:
 
 def redact_secrets(text: str) -> str:
     """Prevent Cookie values from appearing in logs or diagnostic files."""
-    cookie_header = os.getenv("GLADOS_COOKIE", "")
+    cookie_header = cookie = os.environ["COOKIE"]
     secrets = [cookie_header]
     for item in cookie_header.split(";"):
         _, separator, value = item.strip().partition("=")
@@ -159,7 +159,7 @@ def read_response(response: Response) -> dict[str, Any]:
 
 
 def run_checkin() -> None:
-    cookie_header = os.getenv("GLADOS_COOKIE", "").strip()
+    cookie_header = cookie = os.environ["COOKIE"]
     if not cookie_header:
         raise RuntimeError(
             "未设置 GLADOS_COOKIE。请在 GitHub 仓库的 Actions Secrets 中添加它。"
