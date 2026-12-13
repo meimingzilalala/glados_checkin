@@ -122,7 +122,7 @@ def parse_cookie_header(cookie_header: str) -> list[dict[str, Any]]:
 
 def redact_secrets(text: str) -> str:
     """Prevent Cookie values from appearing in logs or diagnostic files."""
-    cookie_header = os.environ["COOKIE"]
+    cookie_header = os.getenv("GLADOS_COOKIE", "")
     secrets = [cookie_header]
     for item in cookie_header.split(";"):
         _, separator, value = item.strip().partition("=")
