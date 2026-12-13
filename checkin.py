@@ -81,165 +81,184 @@
 # if __name__ == '__main__':
 #     start()
 
-#!/usr/bin/env python3
-"""Open GLaDOS in Chromium and click the daily check-in button."""
 
 import json
 import os
-import sys
-from pathlib import Path
-from typing import Any
+import time
+import hashlib
 
-from playwright.sync_api import (
-    Response,
-    TimeoutError as PlaywrightTimeoutError,
-    sync_playwright,
-)
+from curl_cffi import requests
 
-CHECKIN_URL = "https://glados.rocks/console/checkin"
-ARTIFACT_DIR = Path(os.getenv("ARTIFACT_DIR", "artifacts"))
+BASE = "https://glados.rocks"
+CHECKIN_URL = f"{BASE}/api/user/checkin"
+STATUS_URL = f"{BASE}/api/user/status"
+CHALLENGE_URL = f"{BASE}/api/user/checkin/challenge"
+REFERER = f"{BASE}/console/checkin"
 
-
-def parse_cookie_header(cookie_header: str) -> list[dict[str, Any]]:
-    """Convert a browser Cookie request header into Playwright cookies."""
-    cookies = []
-    for item in cookie_header.split(";"):
-        name, separator, value = item.strip().partition("=")
-        if separator and name:
-            cookies.append(
-                {
-                    "name": name,
-                    "value": value,
-                    "domain": ".glados.rocks",
-                    "path": "/",
-                    "secure": True,
-                }
-            )
-    if not cookies:
-        raise ValueError("GLADOS_COOKIE 中没有有效的 Cookie。")
-    return cookies
+# 抓包中 proof = sha256(nonce + salt)，salt 仍使用这个
+SALT = ".glados-observe-v1"
 
 
-def redact_secrets(text: str) -> str:
-    """Prevent Cookie values from appearing in logs or diagnostic files."""
-    cookie_header = os.getenv("GLADOS_COOKIE", "")
-    secrets = [cookie_header]
-    for item in cookie_header.split(";"):
-        _, separator, value = item.strip().partition("=")
-        if separator and len(value) >= 4:
-            secrets.append(value)
-    for secret in sorted(filter(None, secrets), key=len, reverse=True):
-        text = text.replace(secret, "[REDACTED]")
+def push(text):
+    """Server酱推送，SERVE=on 且配置 SCKEY 时才推送"""
+    serve = os.getenv("SERVE", "off").lower()
+    sckey = os.getenv("SCKEY", "")
+
+    if serve != "on":
+        return
+    if not sckey:
+        print("SERVE=on 但未配置 SCKEY，跳过推送")
+        return
+
+    try:
+        resp = requests.get(
+            f"https://sctapi.ftqq.com/{sckey}.send",
+            params={"text": text},
+            timeout=20,
+        )
+        print("推送结果:", resp.status_code, resp.text[:200])
+    except Exception as e:
+        print("推送失败:", e)
+
+
+def build_headers(cookie, json_body=False):
+    headers = {
+        "cookie": cookie,
+        "accept": "application/json, text/plain, */*",
+        "accept-language": "zh-CN,zh;q=0.9,en;q=0.8",
+        "origin": BASE,
+        "referer": REFERER,
+        "user-agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "sec-ch-ua": '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": '"Windows"',
+        "sec-fetch-dest": "empty",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-site": "same-origin",
+        "dnt": "1",
+        "priority": "u=1, i",
+    }
+
+    if json_body:
+        headers["content-type"] = "application/json;charset=UTF-8"
+
+    return headers
+
+
+def start():
+    cookie = os.getenv("COOKIE", "")
+
+    if not cookie:
+        text = "未配置 COOKIE 环境变量"
+        print(text)
+        push(text)
+        return text
+
+    headers = build_headers(cookie)
+
+    # 1. 获取 challenge nonce
+    try:
+        challenge_resp = requests.get(
+            CHALLENGE_URL,
+            headers=headers,
+            impersonate="chrome131",
+            timeout=30,
+        )
+        print("challenge status:", challenge_resp.status_code)
+        challenge_data = challenge_resp.json()
+        print("challenge data:", challenge_data)
+    except Exception as e:
+        text = f"获取 challenge 失败: {e}"
+        print(text)
+        push(text)
+        return text
+
+    nonce = challenge_data.get("nonce")
+
+    if not nonce:
+        text = f"无法获取 nonce，challenge 失败: {challenge_data}"
+        print(text)
+        push(text)
+        return text
+
+    # 抓包里 turnstile 为 null，如果以后非空说明站点又升级了人机校验
+    if challenge_data.get("turnstile") not in (None, "", False):
+        print("警告：challenge 返回了 turnstile，非空，可能需要额外验证")
+
+    # 2. 模拟人工等待
+    time.sleep(2.7)
+
+    # 3. 计算 proof
+    proof = hashlib.sha256((nonce + SALT).encode()).hexdigest()
+
+    payload = {
+        "token": "glados.rocks",
+        "nonce": nonce,
+        "proof": proof,
+        "tsState": "off",
+    }
+
+    # 4. 签到
+    try:
+        checkin = requests.post(
+            CHECKIN_URL,
+            headers=build_headers(cookie, json_body=True),
+            data=json.dumps(payload),
+            impersonate="chrome131",
+            timeout=30,
+        )
+        print("checkin status:", checkin.status_code)
+        print("checkin text:", checkin.text)
+        checkin_json = checkin.json()
+    except Exception as e:
+        text = f"签到请求失败: {e}"
+        print(text)
+        push(text)
+        return text
+
+    # 5. 查询剩余天数
+    left_days = "未知"
+    try:
+        state = requests.get(
+            STATUS_URL,
+            headers=headers,
+            impersonate="chrome131",
+            timeout=30,
+        )
+        state_json = state.json()
+        raw_left_days = state_json.get("data", {}).get("leftDays")
+        if raw_left_days is not None:
+            left_days = str(raw_left_days).split(".")[0]
+    except Exception as e:
+        print("查询状态失败:", e)
+
+    # 6. 推送结果
+    message = checkin_json.get("message")
+
+    if message:
+        text = f"{message}，剩余 {left_days} 天"
+        print(text)
+        push(text)
+        return text
+
+    # 没有 message 时，按原脚本思路推送 cookie 过期/异常
+    if checkin.status_code in (401, 403):
+        text = "cookie过期"
+    else:
+        text = f"签到返回异常: {checkin.text[:300]}"
+
+    print(text)
+    push(text)
     return text
 
 
-def save_failure_artifacts(page: Any, error: Exception) -> None:
-    """Save diagnostics without writing the page HTML or any cookies."""
-    try:
-        ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
-        page.screenshot(
-            path=str(ARTIFACT_DIR / "checkin-failure.png"), full_page=True
-        )
-        detail = redact_secrets(f"{type(error).__name__}: {error}\n")
-        (ARTIFACT_DIR / "error.txt").write_text(detail, encoding="utf-8")
-    except Exception as artifact_error:
-        print(f"保存故障截图失败：{artifact_error}", file=sys.stderr)
-
-
-def read_response(response: Response) -> dict[str, Any]:
-    try:
-        data = response.json()
-    except (json.JSONDecodeError, ValueError) as error:
-        raise RuntimeError(
-            f"签到接口返回了非 JSON 内容（HTTP {response.status}）。"
-        ) from error
-    if not isinstance(data, dict):
-        raise RuntimeError("签到接口返回了无法识别的数据。")
-    return data
-
-
-def run_checkin() -> None:
-    cookie_header = os.getenv("GLADOS_COOKIE", "")
-    if not cookie_header:
-        raise RuntimeError(
-            "未设置 GLADOS_COOKIE。请在 GitHub 仓库的 Actions Secrets 中添加它。"
-        )
-
-    headless = os.getenv("HEADLESS", "true").lower() not in {
-        "0",
-        "false",
-        "no",
-    }
-    user_agent = os.getenv("GLADOS_USER_AGENT", "").strip()
-
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=headless)
-        context_options: dict[str, Any] = {
-            "locale": "zh-CN",
-            "viewport": {"width": 1280, "height": 900},
-        }
-        if user_agent:
-            context_options["user_agent"] = user_agent
-
-        context = browser.new_context(**context_options)
-        context.add_cookies(parse_cookie_header(cookie_header))
-        page = context.new_page()
-        page.set_default_timeout(30_000)
-
-        try:
-            page.goto(CHECKIN_URL, wait_until="domcontentloaded", timeout=60_000)
-            if "/authenticate" in page.url or "/login" in page.url:
-                raise RuntimeError("Cookie 已失效或未登录，请重新获取 GLADOS_COOKIE。")
-
-            button = page.locator("button.ckb").first
-            button.wait_for(state="visible", timeout=60_000)
-
-            # The response is authoritative; localized button text is not.
-            with page.expect_response(
-                lambda response: response.request.method == "POST"
-                and response.url.rstrip("/").endswith("/api/user/checkin"),
-                timeout=150_000,
-            ) as response_info:
-                button.click(timeout=150_000)
-
-            response = response_info.value
-            data = read_response(response)
-            message = str(data.get("message") or "无返回消息")
-            repeated = data.get("repeated") is True
-
-            if response.ok and (data.get("code") == 0 or repeated):
-                result = "今天已经签到过" if repeated else "签到成功"
-                points = data.get("points")
-                suffix = f"，获得 {points} 点" if points is not None else ""
-                print(f"{result}{suffix}：{message}")
-                return
-
-            reason = str(data.get("reason") or "unknown")
-            if reason == "turnstile":
-                detail = "网站要求 Cloudflare Turnstile 人机验证"
-            elif reason == "device-mismatch":
-                detail = "网站检测到登录设备不一致，需要重新登录"
-            else:
-                detail = f"签到失败（HTTP {response.status}，reason={reason}）"
-            raise RuntimeError(f"{detail}：{message}")
-        except Exception as error:
-            save_failure_artifacts(page, error)
-            raise
-        finally:
-            browser.close()
-
-
-def main() -> int:
-    try:
-        run_checkin()
-        return 0
-    except Exception as error:
-        message = redact_secrets(str(error)).replace("\r", " ").replace("\n", " ")
-        if isinstance(error, PlaywrightTimeoutError):
-            message += "。请下载故障截图，检查是否出现了人机验证或设备校验"
-        print(f"::error::{message}", file=sys.stderr)
-        return 1
+def main_handler(event, context):
+    return start()
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    start()
