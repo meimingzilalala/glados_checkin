@@ -112,22 +112,23 @@ def safe_json(resp):
 
 def start():
     headers = {
-        "cookie": cookie,
         "accept": "application/json, text/plain, */*",
-        "accept-language": "zh-CN,zh;q=0.9,en;q=0.8",
+        "accept-language": "zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6",
         "content-type": "application/json;charset=UTF-8",
+        "cookie": cookie,
+        "dnt": "1",
         "origin": BASE,
         "referer": f"{BASE}/console/checkin",
-        # 建议替换为你登录 GLaDOS 时浏览器的真实 User-Agent
-        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                      "AppleWebKit/537.36 (KHTML, like Gecko) "
-                      "Chrome/131.0.0.0 Safari/537.36",
-        "sec-ch-ua": '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+        "priority": "u=1, i",
+        "sec-ch-ua": '"Microsoft Edge";v="159", "Not/A)Brand";v="8", "Chromium";v="159"',
         "sec-ch-ua-mobile": "?0",
         "sec-ch-ua-platform": '"Windows"',
         "sec-fetch-dest": "empty",
         "sec-fetch-mode": "cors",
         "sec-fetch-site": "same-origin",
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                      "AppleWebKit/537.36 (KHTML, like Gecko) "
+                      "Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
     }
 
     # ── 1. 获取 nonce ──────────────────────────────────────────────
