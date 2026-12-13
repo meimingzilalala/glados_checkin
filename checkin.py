@@ -29,6 +29,12 @@ def start():
         "sec-fetch-mode": "cors",
         "sec-fetch-site": "same-origin",
     }
+    PAYLOAD = {
+        "token": "glados.rocks",
+        "nonce": "73ecef329a5e48d1493dbcd4a7bf3138",
+        "proof": "e11ae9eacf6b8445e9ed72766b7ae9dc58c0c0a4d410a17fc97f85f78af1cf42",
+        "tsState": "off",
+    }
     # checkin = requests.post(url,headers={'cookie': cookie ,'referer': referer },data={"token": "glados.one" })
     # checkin = requests.post(url,headers=myHeaders,data={"token": "glados.network" })
     # 使用 impersonate 参数指定要模拟的浏览器
@@ -37,7 +43,7 @@ def start():
     checkin = requests.post(
         url,
         headers=myHeaders,
-        data='{"token": "glados.network"}',
+        data=json.dumps(PAYLOAD), 
         impersonate="chrome131",  # 与 UA 中的版本一致
     )
     print(checkin.json())
@@ -61,4 +67,42 @@ if __name__ == '__main__':
     start()
 
 
+
+# HEADERS = {
+#     "accept": "application/json, text/plain, */*",
+#     "accept-language": "zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6",
+#     "content-type": "application/json;charset=UTF-8",
+#     "dnt": "1",
+#     "origin": "https://glados.rocks",
+#     "priority": "u=1, i",
+#     "sec-ch-ua": '"Microsoft Edge";v="159", "Not/A)Brand";v="8", "Chromium";v="159"',
+#     "sec-ch-ua-mobile": "?0",
+#     "sec-ch-ua-platform": '"Windows"',
+#     "sec-fetch-dest": "empty",
+#     "sec-fetch-mode": "cors",
+#     "sec-fetch-site": "same-origin",
+#     "user-agent": (
+#         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+#         "AppleWebKit/537.36 (KHTML, like Gecko) "
+#         "Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
+#     ),
+#     "cookie": COOKIE,
+# # }
+
+# PAYLOAD = {
+#     "token": "glados.rocks",
+#     "nonce": "73ecef329a5e48d1493dbcd4a7bf3138",
+#     "proof": "e11ae9eacf6b8445e9ed72766b7ae9dc58c0c0a4d410a17fc97f85f78af1cf42",
+#     "tsState": "off",
+# }
+
+
+# def checkin():
+#     resp = requests.post(
+#         URL,
+#         headers=HEADERS,
+#         data=json.dumps(PAYLOAD),          # 保持 JSON 字符串形式，等价 --data-raw
+#         impersonate="chrome131",           # 模拟浏览器 TLS 指纹；也可用 "chrome" / "edge101"
+#         timeout=30,
+#     )
 
