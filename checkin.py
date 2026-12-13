@@ -43,7 +43,7 @@ def start():
     checkin = requests.post(
         url,
         headers=myHeaders,
-        data=json.dumps(PAYLOAD), 
+        data=PAYLOAD,
         impersonate="chrome131",  # 与 UA 中的版本一致
     )
     print(checkin.json())
